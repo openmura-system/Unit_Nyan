@@ -58,7 +58,7 @@ function addSubject(event) {
         required,
         weeklyClasses,
         absentCount: 0,
-        maxAbsent: weeklyClasses * 5,
+        maxAbsent: weeklyClasses * 7 - 1,
         totalClasses: weeklyClasses * (SEMESTER_WEEKS.first + SEMESTER_WEEKS.second)
     };
     
