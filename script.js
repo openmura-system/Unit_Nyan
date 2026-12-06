@@ -45,7 +45,7 @@ function createSubject(name, weeklyClasses, required) {
         required,
         weeklyClasses,
         absentCount: 0,
-        maxAbsent: weeklyClasses * 7 - 1,
+        maxAbsent: weeklyClasses * 6,
         totalClasses: weeklyClasses * (SEMESTER_WEEKS.first + SEMESTER_WEEKS.second)
     };
 }
@@ -124,7 +124,8 @@ function parseImport(text) {
             required: s.required === true,
             weeklyClasses,
             absentCount: Math.max(0, Number(s.absentCount)),
-            maxAbsent: Number.isFinite(Number(s.maxAbsent)) ? Number(s.maxAbsent) : weeklyClasses * 7 - 1,
+            // 欠席限度は週回数から再計算する（古い書き出しファイルの値に引きずられないため）
+            maxAbsent: weeklyClasses * 6,
             totalClasses: Number.isFinite(Number(s.totalClasses))
                 ? Number(s.totalClasses)
                 : weeklyClasses * (SEMESTER_WEEKS.first + SEMESTER_WEEKS.second)
