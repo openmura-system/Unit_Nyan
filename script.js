@@ -1,9 +1,10 @@
 // ==========================================
-// 単位管理アプリ - JavaScriptファイル
+// 単位にゃん - JavaScriptファイル
+// 1画面構成：科目カード上で欠席の記録まで完結する
+// データは localStorage の 'subjects' に保存（従来と互換）
 // ==========================================
 
-// グローバル変数
-let subjects = JSON.parse(localStorage.getItem('subjects') || '[]');
+let subjects = loadSubjects();
 
 // 学期設定
 const SEMESTER_WEEKS = {
@@ -11,48 +12,34 @@ const SEMESTER_WEEKS = {
     second: 18  // 後期
 };
 
+function loadSubjects() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem('subjects') || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveSubjects() {
+    localStorage.setItem('subjects', JSON.stringify(subjects));
+}
+
 // ==========================================
 // 初期化処理
 // ==========================================
 document.addEventListener('DOMContentLoaded', function() {
-    loadSubjects();
-    updateDashboard();
-    updateAttendanceList();
-    
-    // フォーム送信イベント
+    render();
     document.getElementById('subjectForm').addEventListener('submit', addSubject);
+    document.getElementById('exportBtn').addEventListener('click', exportData);
+    document.getElementById('importFile').addEventListener('change', importData);
 });
 
 // ==========================================
-// タブ機能
+// 科目管理
 // ==========================================
-function showTab(tabName) {
-    // すべてのタブを非アクティブに
-    document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.remove('active'));
-    document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
-    
-    // 選択されたタブをアクティブに
-    document.getElementById(tabName).classList.add('active');
-    event.target.classList.add('active');
-    
-    // データ更新
-    if (tabName === 'dashboard') updateDashboard();
-    if (tabName === 'attendance') updateAttendanceList();
-}
-
-// ==========================================
-// 科目管理機能
-// ==========================================
-
-// 科目追加
-function addSubject(event) {
-    event.preventDefault();
-    
-    const name = document.getElementById('subjectName').value;
-    const weeklyClasses = parseInt(document.getElementById('weeklyClasses').value);
-    const required = document.getElementById('required').value === 'true';
-    
-    const subject = {
+function createSubject(name, weeklyClasses, required) {
+    return {
         id: Date.now().toString(),
         name,
         required,
@@ -61,103 +48,155 @@ function addSubject(event) {
         maxAbsent: weeklyClasses * 7 - 1,
         totalClasses: weeklyClasses * (SEMESTER_WEEKS.first + SEMESTER_WEEKS.second)
     };
-    
-    subjects.push(subject);
+}
+
+function addSubject(event) {
+    event.preventDefault();
+
+    const name = document.getElementById('subjectName').value;
+    const weeklyClasses = parseInt(document.getElementById('weeklyClasses').value);
+    const required = document.getElementById('required').value === 'true';
+
+    subjects.push(createSubject(name, weeklyClasses, required));
     saveSubjects();
-    
-    // フォームリセット
     document.getElementById('subjectForm').reset();
-    
-    // 表示更新
-    loadSubjects();
-    updateDashboard();
-    updateAttendanceList();
-    
+    render();
     alert('科目を追加しました！');
 }
 
-// 科目削除
 function deleteSubject(subjectId) {
     if (confirm('本当にこの科目を削除しますか？')) {
         subjects = subjects.filter(s => s.id !== subjectId);
         saveSubjects();
-        loadSubjects();
-        updateDashboard();
-        updateAttendanceList();
+        render();
     }
 }
 
 // ==========================================
-// 出席管理機能
+// 出席管理
 // ==========================================
-
-// 欠席追加
 function addAbsence(subjectId) {
     const subject = subjects.find(s => s.id === subjectId);
-    if (subject) {
+    if (subject && subject.absentCount < subject.maxAbsent) {
         subject.absentCount++;
         saveSubjects();
-        updateDashboard();
-        updateAttendanceList();
+        render();
     }
 }
 
-// 欠席削除（間違えた場合）
 function removeAbsence(subjectId) {
     const subject = subjects.find(s => s.id === subjectId);
     if (subject && subject.absentCount > 0) {
         subject.absentCount--;
         saveSubjects();
-        updateDashboard();
-        updateAttendanceList();
+        render();
     }
 }
 
 // ==========================================
-// 計算機能
+// データの書き出し / 読み込み（端末間の持ち運び）
 // ==========================================
+function exportData() {
+    const data = JSON.stringify({ app: 'unit-nyan', version: 1, subjects }, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'unit-nyan-backup.json';
+    a.click();
+    URL.revokeObjectURL(url);
+}
 
-// 危険度計算
+// 書き出したJSONとして妥当かチェックする（科目配列そのものでも受け付ける）
+function parseImport(text) {
+    const parsed = JSON.parse(text);
+    const list = Array.isArray(parsed) ? parsed : parsed.subjects;
+    if (!Array.isArray(list)) throw new Error('subjects not found');
+    return list.filter(s =>
+        s && typeof s.name === 'string' &&
+        Number.isFinite(Number(s.weeklyClasses)) &&
+        Number.isFinite(Number(s.absentCount))
+    ).map(s => {
+        const weeklyClasses = Number(s.weeklyClasses);
+        return {
+            id: String(s.id ?? Date.now() + Math.random()),
+            name: s.name,
+            required: s.required === true,
+            weeklyClasses,
+            absentCount: Math.max(0, Number(s.absentCount)),
+            maxAbsent: Number.isFinite(Number(s.maxAbsent)) ? Number(s.maxAbsent) : weeklyClasses * 7 - 1,
+            totalClasses: Number.isFinite(Number(s.totalClasses))
+                ? Number(s.totalClasses)
+                : weeklyClasses * (SEMESTER_WEEKS.first + SEMESTER_WEEKS.second)
+        };
+    });
+}
+
+function importData(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function() {
+        try {
+            const imported = parseImport(String(reader.result));
+            if (!confirm(`科目 ${imported.length} 件を読み込みます。今のデータは上書きされます。よろしいですか？`)) return;
+            subjects = imported;
+            saveSubjects();
+            render();
+            alert('読み込みました！');
+        } catch {
+            alert('読み込めませんでした。単位にゃんの書き出しファイルを選んでください。');
+        }
+        event.target.value = '';
+    };
+    reader.readAsText(file);
+}
+
+// ==========================================
+// 計算
+// ==========================================
 function calculateRiskLevel(subject) {
     const remaining = subject.maxAbsent - subject.absentCount;
-    
+
     if (subject.absentCount >= subject.maxAbsent) {
-        return { level: '🔴 留年確定', class: 'risk-critical', color: '#b71c1c' };
+        return { level: '🔴 留年確定', class: 'risk-critical' };
     } else if (remaining <= 1) {
-        return { level: '🔴 超危険', class: 'risk-danger', color: '#c62828' };
+        return { level: '🔴 超危険', class: 'risk-danger' };
     } else if (remaining <= 2) {
-        return { level: '🟡 危険', class: 'risk-warning', color: '#f57c00' };
+        return { level: '🟡 危険', class: 'risk-warning' };
     } else {
-        return { level: '🟢 安全', class: 'risk-safe', color: '#2e7d32' };
+        return { level: '🟢 安全', class: 'risk-safe' };
     }
 }
 
-// 出席率計算
 function calculateAttendanceRate(subject) {
     if (subject.totalClasses === 0) return 100;
     const attendedClasses = subject.totalClasses - subject.absentCount;
     return Math.max(0, (attendedClasses / subject.totalClasses) * 100);
 }
 
-// ==========================================
-// 表示更新機能
-// ==========================================
-
-// ダッシュボード更新
-function updateDashboard() {
-    updateOverview();
-    updateSubjectsList();
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
 }
 
-// 概要更新
-function updateOverview() {
+// ==========================================
+// 表示
+// ==========================================
+function render() {
+    renderOverview();
+    renderSubjects();
+}
+
+function renderOverview() {
     const totalSubjects = subjects.length;
     const dangerousSubjects = subjects.filter(s => {
         const risk = calculateRiskLevel(s);
         return risk.class === 'risk-danger' || risk.class === 'risk-critical';
     }).length;
-    const avgAttendance = totalSubjects > 0 
-        ? subjects.reduce((sum, s) => sum + calculateAttendanceRate(s), 0) / totalSubjects 
+    const avgAttendance = totalSubjects > 0
+        ? subjects.reduce((sum, s) => sum + calculateAttendanceRate(s), 0) / totalSubjects
         : 100;
 
     document.getElementById('overview').innerHTML = `
@@ -176,16 +215,15 @@ function updateOverview() {
     `;
 }
 
-// 科目リスト更新
-function updateSubjectsList() {
+function renderSubjects() {
     const container = document.getElementById('subjectsList');
-    
+
     if (subjects.length === 0) {
         container.innerHTML = `
             <div class="empty-state">
                 <div style="font-size: 3em; margin-bottom: 20px;">📚</div>
                 <h3>科目が登録されていません</h3>
-                <p>「科目管理」タブから科目を追加してください</p>
+                <p>下の「科目を追加」から科目を追加してください</p>
             </div>
         `;
         return;
@@ -195,11 +233,11 @@ function updateSubjectsList() {
         const risk = calculateRiskLevel(subject);
         const attendanceRate = calculateAttendanceRate(subject);
         const remaining = subject.maxAbsent - subject.absentCount;
-        
+
         return `
             <div class="subject-card">
                 <div class="subject-header">
-                    <div class="subject-name">${subject.name}</div>
+                    <div class="subject-name">${escapeHtml(subject.name)}</div>
                     <div class="risk-badge ${risk.class}">${risk.level}</div>
                 </div>
                 <div class="subject-stats">
@@ -217,89 +255,20 @@ function updateSubjectsList() {
                     </div>
                 </div>
                 <div class="progress-bar">
-                    <div class="progress-fill ${risk.class === 'risk-safe' ? 'progress-safe' : risk.class === 'risk-warning' ? 'progress-warning' : 'progress-danger'}" 
+                    <div class="progress-fill ${risk.class === 'risk-safe' ? 'progress-safe' : risk.class === 'risk-warning' ? 'progress-warning' : 'progress-danger'}"
                          style="width: ${attendanceRate}%"></div>
                 </div>
-                <p style="margin-top: 10px; color: #666;">
-                    週${subject.weeklyClasses}回 • ${subject.required ? '必修' : '選択'}
-                </p>
-            </div>
-        `;
-    }).join('');
-}
-
-// 出席記録リスト更新
-function updateAttendanceList() {
-    const container = document.getElementById('attendanceList');
-    
-    if (subjects.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state">
-                <div style="font-size: 3em; margin-bottom: 20px;">📅</div>
-                <h3>科目が登録されていません</h3>
-                <p>まず「科目管理」から科目を追加してください</p>
-            </div>
-        `;
-        return;
-    }
-
-    container.innerHTML = subjects.map(subject => {
-        const risk = calculateRiskLevel(subject);
-        const remaining = subject.maxAbsent - subject.absentCount;
-        
-        return `
-            <div class="subject-card">
-                <div class="subject-header">
-                    <div class="subject-name">${subject.name}</div>
-                    <div class="risk-badge ${risk.class}">${risk.level}</div>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 15px;">
-                    <div>
-                        <strong>欠席回数: ${subject.absentCount}/${subject.maxAbsent}</strong><br>
-                        <small style="color: #666;">あと${remaining}回休めます</small>
-                    </div>
-                    <div>
-                        <button class="btn btn-danger" onclick="addAbsence('${subject.id}')" 
-                                ${subject.absentCount >= subject.maxAbsent ? 'disabled' : ''}>
-                            欠席を記録 (+1)
-                        </button>
-                        <button class="btn btn-warning" onclick="removeAbsence('${subject.id}')" 
-                                ${subject.absentCount === 0 ? 'disabled' : ''}>
-                            取消 (-1)
-                        </button>
-                    </div>
+                <div class="card-actions">
+                    <span class="subject-meta">週${subject.weeklyClasses}回 • ${subject.required ? '必修' : '選択'} • 欠席 ${subject.absentCount}/${subject.maxAbsent}</span>
+                    <span>
+                        <button class="btn btn-danger" onclick="addAbsence('${subject.id}')"
+                                ${subject.absentCount >= subject.maxAbsent ? 'disabled' : ''}>欠席 +1</button>
+                        <button class="btn btn-warning" onclick="removeAbsence('${subject.id}')"
+                                ${subject.absentCount === 0 ? 'disabled' : ''}>取消 -1</button>
+                        <button class="btn btn-subtle" onclick="deleteSubject('${subject.id}')">削除</button>
+                    </span>
                 </div>
             </div>
         `;
     }).join('');
-}
-
-// 科目管理リスト更新
-function loadSubjects() {
-    const container = document.getElementById('subjectsManageList');
-    
-    if (subjects.length === 0) {
-        container.innerHTML = '<p style="text-align: center; color: #666;">まだ科目が登録されていません</p>';
-        return;
-    }
-
-    container.innerHTML = `
-        <h3>登録済み科目</h3>
-        ${subjects.map(subject => `
-            <div class="subject-card" style="display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <strong>${subject.name}</strong><br>
-                    <small>週${subject.weeklyClasses}回 • ${subject.required ? '必修' : '選択'}</small>
-                </div>
-                <button class="btn btn-danger" onclick="deleteSubject('${subject.id}')">削除</button>
-            </div>
-        `).join('')}
-    `;
-}
-
-// ==========================================
-// データ保存・読み込み
-// ==========================================
-function saveSubjects() {
-    localStorage.setItem('subjects', JSON.stringify(subjects));
 }

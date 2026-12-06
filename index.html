@@ -13,26 +13,20 @@
             <p>出席日数を可視化しよう！！</p>
         </div>
 
-        <div class="tabs">
-            <button class="tab-button active" onclick="showTab('dashboard')">📊 ダッシュボード</button>
-            <button class="tab-button" onclick="showTab('subjects')">📝 科目管理</button>
-            <button class="tab-button" onclick="showTab('attendance')">📅 出席記録</button>
-        </div>
-
-        <div class="tab-content">
-            <!-- ダッシュボード -->
-            <div id="dashboard" class="tab-pane active">
-                <div class="dashboard-overview" id="overview">
-                    <!-- 動的に生成 -->
-                </div>
-                <div id="subjectsList">
-                    <!-- 動的に生成 -->
-                </div>
+        <main>
+            <!-- 概要 -->
+            <div class="dashboard-overview" id="overview">
+                <!-- 動的に生成 -->
             </div>
 
-            <!-- 科目管理 -->
-            <div id="subjects" class="tab-pane">
-                <h2>📝 科目を追加</h2>
+            <!-- 科目一覧（欠席の記録もここで） -->
+            <div id="subjectsList">
+                <!-- 動的に生成 -->
+            </div>
+
+            <!-- 科目追加 -->
+            <details class="panel">
+                <summary>📝 科目を追加</summary>
                 <form id="subjectForm">
                     <div class="form-group">
                         <label for="subjectName">科目名</label>
@@ -58,33 +52,24 @@
                     </div>
                     <button type="submit" class="btn btn-primary">科目を追加</button>
                 </form>
+            </details>
 
-                <div id="subjectsManageList" style="margin-top: 30px;">
-                    <!-- 既存科目の管理リスト -->
-                </div>
-            </div>
-
-            <!-- 出席記録 -->
-            <div id="attendance" class="tab-pane">
-                <h2>📅 欠席を記録</h2>
-                <div id="attendanceList">
-                    <!-- 動的に生成 -->
-                </div>
-            </div>
-        </div>
+            <!-- データの持ち運び（端末を変えるとき） -->
+            <details class="panel">
+                <summary>🔄 データを他の端末へ移す</summary>
+                <p class="note">データはこのブラウザ内にだけ保存されます。端末を変える時は、書き出したファイルを新しい端末で読み込んでください。</p>
+                <button type="button" class="btn btn-primary" id="exportBtn">⬇️ 書き出す（JSON）</button>
+                <label class="btn btn-warning" for="importFile">⬆️ 読み込む（JSON）</label>
+                <input type="file" id="importFile" accept="application/json,.json" hidden>
+            </details>
+        </main>
     </div>
 
-    <footer style="text-align: center; padding: 20px; color: white; font-size: 14px;">
-    <div style="margin-bottom: 10px;">
-        <strong>製作者：openmura</strong>
-    </div>
-    <div style="margin-bottom: 10px;">
-        <a href="privacy_policy.html" style="color: white; text-decoration: underline; font-size: 14px;">📜 プライバシーポリシー</a>
-    </div>
-    <div>
-        ©openmura 2026 All rights reserved.
-    </div>
-</footer>
+    <footer>
+        <div><strong>製作者：openmura</strong></div>
+        <div><a href="privacy_policy.html">📜 プライバシーポリシー</a></div>
+        <div>©openmura 2026 All rights reserved.</div>
+    </footer>
     <script src="script.js"></script>
 </body>
 </html>
